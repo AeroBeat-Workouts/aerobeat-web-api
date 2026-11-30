@@ -1,6 +1,7 @@
 {
   "name": "@aerobeat/web-api",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "The AeroBeat game's manager for athlete identity, entitlements and the AeroBeat API. Vendor-neutral.",

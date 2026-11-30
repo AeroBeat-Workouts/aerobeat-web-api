@@ -27,3 +27,9 @@ sign-in page and live API with a throwaway user; needs AWS profile `aerobeat`).
 
 The game's sign-in button, Subscribe and Manage billing UI are not here; they belong to
 the AeroBeat app integration.
+
+## License
+
+The code is [MIT](LICENSE), Copyright (c) 2026 Gambit Games LLC.
+
+AeroBeat, the AeroBeat logo and AeroBeat art are trademarks of Gambit Games LLC. The open-source license covers the code only and grants no right to use the AeroBeat name or branding; forks must use a different name.
