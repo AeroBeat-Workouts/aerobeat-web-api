@@ -1,0 +1,13 @@
+{
+  "name": "@aerobeat/web-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The AeroBeat game's manager for athlete identity, entitlements and the AeroBeat API. Vendor-neutral.",
+  "exports": { ".": "./src/index.js" },
+  "scripts": {
+    "test": "node scripts/validate-unit.mjs",
+    "test:browser": "node scripts/validate-signin-browser.mjs",
+    "testpage": "node scripts/serve-testpage.mjs"
+  }
+}

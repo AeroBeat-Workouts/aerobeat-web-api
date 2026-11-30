@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>AeroBeat sign-in test</title>
+<script type="importmap">{"imports":{"@aerobeat/web-vendor-cognito":"/vendor-cognito/index.js","@aerobeat/web-api":"/src/index.js"}}</script></head>
+<body style="font:16px system-ui;padding:24px">
+<h1>AeroBeat sign-in test</h1>
+<p id="who">loading…</p>
+<button id="in">Sign in</button> <button id="google">Sign in with Google</button> <button id="out">Sign out</button>
+<button id="sub">Subscribe</button> <button id="bill">Manage billing</button>
+<script type="module">
+import { createCognitoSignIn, AEROBEAT_COGNITO } from "@aerobeat/web-vendor-cognito";
+import { createAeroWebApi } from "@aerobeat/web-api";
+const api = createAeroWebApi({ signIn: createCognitoSignIn({ ...AEROBEAT_COGNITO, redirectUri: `${location.origin}/auth/callback`, logoutUri: `${location.origin}/` }) });
+window.aerobeatApi = api;
+const show = (a) => { document.getElementById("who").textContent = a ? `${a.email} — ${a.tier} (${a.athleteId})` : "signed out"; };
+api.onChange(show);
+await api.ready(); show(api.athlete);
+document.getElementById("in").onclick = () => api.signIn();
+document.getElementById("google").onclick = () => api.signIn({ provider: "Google" });
+document.getElementById("out").onclick = () => api.signOut();
+document.getElementById("sub").onclick = () => api.subscribe();
+document.getElementById("bill").onclick = () => api.manageBilling();
+window.__ready = true;
+</script></body></html>

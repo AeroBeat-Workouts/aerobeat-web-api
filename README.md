@@ -1,0 +1,29 @@
+# aerobeat-web-api
+
+The AeroBeat game's single manager for **athlete identity, entitlements and the AeroBeat
+API** (https://api.aerobeat-workouts.com). Vendor-neutral: the sign-in provider is
+injected; today that is `aerobeat-web-vendor-cognito`. Payments need no browser vendor:
+checkout and the billing portal are pages the API hands back.
+
+```js
+import { createCognitoSignIn, AEROBEAT_COGNITO } from "@aerobeat/web-vendor-cognito";
+import { createAeroWebApi } from "@aerobeat/web-api";
+
+const api = createAeroWebApi({ signIn: createCognitoSignIn({ ...AEROBEAT_COGNITO,
+  redirectUri: `${location.origin}/auth/callback`, logoutUri: `${location.origin}/` }) });
+await api.ready();               // finishes a sign-in redirect, loads the athlete
+api.athlete;                     // {athleteId, email, tier: "free"|"paid"|"admin"} | null
+api.onChange((a) => render(a));
+api.signIn({ provider: "Google" }); api.signOut();
+api.subscribe(); api.manageBilling();
+await api.request("/v1/requests", { body: { provider: "beatsaver", mapId: "3a5d4" } });
+```
+
+Errors from the API are `AeroApiError` with the published `code`, `status`, `retryable`.
+
+Checks: `npm test` (unit, fakes) and `npm run test:browser` (real Chromium, real hosted
+sign-in page and live API with a throwaway user; needs AWS profile `aerobeat`).
+`npm run testpage` serves a manual test page at http://localhost:5173.
+
+The game's sign-in button, Subscribe and Manage billing UI are not here; they belong to
+the AeroBeat app integration.
