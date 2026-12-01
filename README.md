@@ -22,7 +22,7 @@ await api.request("/v1/requests", { body: { provider: "beatsaver", mapId: "3a5d4
 // (guests keep their ratings in sessionStorage).
 await api.postPlay({ song: "beatsaver:3a5d4", durationSec: 180, completed: true,
   ratingKey: "flow-webcam", sections: [{ stars: 4, notes: 22, s: 0.9 }],
-  accuracy: 91.5, avgStars: 4.1, rating: { before: 2.0, after: 2.3 } }); // POST /v1/activity; accuracy is a percent (0–100), section s is 0–1
+  accuracy: 91.5, avgStars: 4.1, rating: { before: 2.0, after: 2.3 } }); // POST /v1/activity; optional punches (Boxing) and region: browserRegion(); accuracy is a percent (0–100), section s is 0–1
 await api.getRating();                    // GET /v1/rating: four ratings + 0–100 score
 await api.claimGuestRating(guestRatings); // POST /v1/rating/claim; an already-rated account gets its own rating back
 await api.getRatingHistory(90);           // GET /v1/rating/history?days=90 (paid)

@@ -23,7 +23,8 @@
  * @typedef {{kind?: "song_play" | "playlist_play", song?: string, playlist?: string, durationSec?: number,
  *   completed?: boolean, mode?: "flow" | "boxing", input?: string, score?: {points?: number, accuracy?: number, combo?: number},
  *   calories?: number, ratingKey?: RatingKey, sections?: {stars: number, notes: number, s: number}[],
- *   accuracy?: number, avgStars?: number, rating?: {before: number, after: number}}} PlayEvent
+ *   accuracy?: number, avgStars?: number, rating?: {before: number, after: number},
+ *   punches?: number, region?: string}} PlayEvent
  */
 
 /** The four internal ratings: mode × input family. */
@@ -39,6 +40,18 @@ export class AeroApiError extends Error {
  *   location?: {href: string, assign(url: string): void}, history?: {replaceState(d: unknown, t: string, u: string): void},
  *   fetch?: typeof globalThis.fetch}} o
  */
+/**
+ * The athlete's country (ISO 3166-1 alpha-2) from the browser locale, for community
+ * totals. No geolocation prompt; returns undefined when the locale has no region.
+ * @param {readonly string[]} [languages]
+ */
+export function browserRegion(languages = globalThis.navigator?.languages ?? []) {
+  for (const l of languages) {
+    try { const r = new Intl.Locale(l).maximize().region; if (r && /^[A-Z]{2}$/.test(r)) return r; } catch { /* skip bad tags */ }
+  }
+  return undefined;
+}
+
 export function createAeroWebApi(o) {
   const baseUrl = o.baseUrl ?? "https://api.aerobeat-workouts.com";
   const callbackPath = o.callbackPath ?? "/auth/callback";

@@ -1,6 +1,6 @@
 // Unit checks for the manager with a fake sign-in provider and fake API.
 import assert from "node:assert/strict";
-import { createAeroWebApi, AeroApiError } from "../src/index.js";
+import { browserRegion, createAeroWebApi, AeroApiError } from "../src/index.js";
 let token = null; const navigated = []; const calls = []; const ratingCalls = []; let claimed = 0; let paid = true;
 const signIn = { async beginSignIn(o) { navigated.push(["begin", o?.provider]); }, async completeSignIn(url) { assert.match(url, /code=abc/); token = "tok"; },
   async getToken() { return token; }, async signOut() { token = null; } };
@@ -56,3 +56,6 @@ const before = ratingCalls.length;
 assert.equal(await api.postPlay({ song: "x", ratingKey: "flow-vr", sections }), null, "guests send nothing");
 assert.equal(await api.getRating(), null); assert.equal(ratingCalls.length, before, "no request for guests");
 console.log("web-api unit checks passed");
+
+assert.equal(browserRegion(["en-US"]), "US"); assert.equal(browserRegion(["de"]), "DE", "maximized locale"); assert.equal(browserRegion([]), undefined);
+console.log("web-api region checks passed");
