@@ -44,3 +44,7 @@ the AeroBeat app integration.
 The code is [MIT](LICENSE), Copyright (c) 2026 Gambit Games LLC.
 
 AeroBeat, the AeroBeat logo and AeroBeat art are trademarks of Gambit Games LLC. The open-source license covers the code only and grants no right to use the AeroBeat name or branding; forks must use a different name.
+
+Capture Data: `uploadCapture(gzBytes, meta, captureId?)` (retry-safe), `listCaptures(map)`,
+`captureDownloadUrl(id)`, `setCaptureOptOut(bool)`; `athlete.capture` / `roles` / `devMode`
+come from `/v1/me`. Live check: `AWS_PROFILE=aerobeat node scripts/live-capture.mjs`.

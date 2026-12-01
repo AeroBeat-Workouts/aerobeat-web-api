@@ -24,7 +24,7 @@ const replaced = []; const history = { replaceState: (_d, _t, u) => replaced.pus
 const api = createAeroWebApi({ signIn, location: loc, history, fetch });
 const seen = []; api.onChange((a) => seen.push(a?.tier ?? null));
 await api.ready();
-assert.deepEqual(api.athlete, { athleteId: "a1", tier: "paid", email: "e@x" }, "callback completes sign-in and loads the athlete");
+assert.deepEqual(api.athlete, { athleteId: "a1", tier: "paid", roles: [], devMode: false, capture: false, email: "e@x" }, "callback completes sign-in and loads the athlete");
 assert.deepEqual(replaced, ["/"], "the code is removed from the address bar");
 assert.equal(calls.at(-1)[1], "Bearer tok", "token attached");
 await api.subscribe(); assert.deepEqual(navigated.at(-1), ["go", "https://pay"]);

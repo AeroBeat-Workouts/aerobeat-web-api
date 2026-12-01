@@ -18,7 +18,7 @@
 /**
  * @typedef {{beginSignIn(o?: {provider?: string}): Promise<void>, completeSignIn(url: string): Promise<void>,
  *   getToken(): Promise<string | null>, signOut(): Promise<void>}} SignInProvider
- * @typedef {{athleteId: string, email?: string, tier: "free" | "paid" | "admin"}} AthleteView
+ * @typedef {{athleteId: string, email?: string, tier: "free" | "paid" | "admin", roles?: string[], devMode?: boolean, capture?: boolean}} AthleteView
  * @typedef {"flow-webcam" | "flow-vr" | "boxing-webcam" | "boxing-vr"} RatingKey
  * @typedef {{kind?: "song_play" | "playlist_play", song?: string, playlist?: string, durationSec?: number,
  *   completed?: boolean, mode?: "flow" | "boxing", input?: string, score?: {points?: number, accuracy?: number, combo?: number},
@@ -76,7 +76,7 @@ export function createAeroWebApi(o) {
   async function refreshAthlete() {
     if (!(await o.signIn.getToken())) { set(null); return null; }
     const { body } = await request("/v1/me");
-    set(body ? { athleteId: body.athleteId, tier: body.tier, ...(body.email ? { email: body.email } : {}) } : null);
+    set(body ? { athleteId: body.athleteId, tier: body.tier, roles: body.roles ?? [], devMode: Boolean(body.devMode), capture: Boolean(body.capture), ...(body.email ? { email: body.email } : {}) } : null);
     return athlete;
   }
 
@@ -151,6 +151,33 @@ export function createAeroWebApi(o) {
     async getRatingHistory(days = 90) {
       const d = Math.max(1, Math.min(365, Math.floor(days) || 90));
       return (await request(`/v1/rating/history?days=${d}`)).body;
+    },
+
+    // Capture Data (motion recording per run). On for signed-in athletes unless they opt out;
+    // `athlete.capture` in /v1/me says whether it is on.
+    /** Upload one gzipped capture: asks for a URL sized to the bytes, PUTs to storage, records it.
+     *  Idempotent per captureId, so a retry after a failed `complete` is safe.
+     *  @param {Uint8Array} gz @param {{map: string, mode: string, input: string, durationSec: number, difficulty?: string}} meta
+     *  @param {string} [captureId] resume an earlier upload whose `complete` failed */
+    async uploadCapture(gz, meta, captureId) {
+      let id = captureId;
+      if (!id) {
+        const { body } = await request("/v1/captures", { body: { bytes: gz.byteLength } });
+        const put = await fetchFn(body.uploadUrl, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: gz });
+        if (!put.ok) throw new AeroApiError("internal", `capture upload failed (${put.status})`, put.status, true);
+        id = body.captureId;
+      }
+      await request(`/v1/captures/${id}/complete`, { body: { ...meta, bytes: gz.byteLength } });
+      return { captureId: id };
+    },
+    /** @param {string} [map] e.g. "beatsaver:562b2" */
+    async listCaptures(map) { return (await request(`/v1/captures${map ? `?map=${encodeURIComponent(map)}` : ""}`)).body.captures; },
+    /** @param {string} captureId */
+    async captureDownloadUrl(captureId) { return (await request(`/v1/captures/${captureId}`)).body.downloadUrl; },
+    /** Turn Capture Data off (true) or back on (false). @param {boolean} optOut */
+    async setCaptureOptOut(optOut) {
+      await request("/v1/me/prefs", { method: "PUT", body: { captureOptOut: Boolean(optOut) } });
+      await refreshAthlete();
     },
 
     request,
