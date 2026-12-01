@@ -117,15 +117,15 @@ export function createAeroWebApi(o) {
 
     /**
      * Record a song or playlist play. v2 song_play fields: ratingKey, sections (≤ 64 of
-     * {stars, notes, s}), accuracy, avgStars, rating {before, after}. Returns the API body
-     * (the event id and, for rated plays, the recomputed rating).
+     * {stars, notes, s} with s 0–1), accuracy (percent, 0–100), avgStars, rating {before, after}.
+     * Returns `{id, rating?}`: the event id and, for rated plays, the recomputed rating.
      * @param {PlayEvent} event
      */
     async postPlay(event) {
       if (!(await o.signIn.getToken())) return null;
       if (event.ratingKey !== undefined && !RATING_KEYS.includes(event.ratingKey)) throw new AeroApiError("invalid_request", "unknown ratingKey", 400, false);
       const body = { kind: "song_play", ...event, ...(event.sections ? { sections: event.sections.slice(0, 64) } : {}) };
-      return (await request("/v1/plays", { method: "POST", body })).body;
+      return (await request("/v1/activity", { method: "POST", body })).body;
     },
     /** The four ratings plus the blended athlete score (0–100). */
     async getRating() {
@@ -134,12 +134,18 @@ export function createAeroWebApi(o) {
     },
     /**
      * Adopt the guest's session ratings into the account (once, only while it has none;
-     * the server bounds R ≤ 6.5, σ ≥ 0.5). Returns the rating view, or null when refused.
+     * the server bounds R ≤ 6.5, σ ≥ 0.5). Returns the rating view. When the account already
+     * has a rating the server answers 400; that is not an error: the account's own rating
+     * (GET /v1/rating) is returned instead.
      * @param {Partial<Record<RatingKey, {R: number, sigma: number, sections?: number}>>} ratings
      */
     async claimGuestRating(ratings) {
-      const { status, body } = await request("/v1/rating/claim", { method: "POST", body: { ratings } });
-      return status === 404 ? null : body;
+      try {
+        return (await request("/v1/rating/claim", { method: "POST", body: { ratings } })).body;
+      } catch (e) {
+        if (/** @type {any} */ (e)?.status === 400) return (await request("/v1/rating")).body;
+        throw e;
+      }
     },
     /** Daily rating points for the last `days` days (paid). @param {number} [days] */
     async getRatingHistory(days = 90) {

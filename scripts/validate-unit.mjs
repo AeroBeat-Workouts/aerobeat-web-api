@@ -8,11 +8,11 @@ const fetch = async (url, init) => {
   calls.push([url, init.headers.authorization]);
   if (url.endsWith("/v1/me")) return init.headers.authorization ? new Response(JSON.stringify({ athleteId: "a1", tier: "paid", email: "e@x" })) : new Response(JSON.stringify({ code: "unauthenticated", message: "no", retryable: false }), { status: 401 });
   if (url.endsWith("/v1/billing/checkout")) return new Response(JSON.stringify({ url: "https://pay" }));
-  if (/\/v1\/(plays|rating)/.test(url)) {
+  if (/\/v1\/(activity|rating)/.test(url)) {
     ratingCalls.push({ url, method: init.method, auth: init.headers.authorization, body: init.body ? JSON.parse(init.body) : undefined });
-    if (url.endsWith("/v1/plays")) return new Response(JSON.stringify({ id: "ev1", rating: { score: 12 } }), { status: 201 });
+    if (url.endsWith("/v1/activity")) return new Response(JSON.stringify({ id: "ev1", rating: { score: 12 } }), { status: 201 });
     if (url.endsWith("/v1/rating")) return new Response(JSON.stringify({ score: 12, blended: 2.1 }));
-    if (url.endsWith("/v1/rating/claim")) return claimed++ ? new Response(JSON.stringify({ code: "already_rated", message: "has a rating", retryable: false }), { status: 409 }) : new Response(JSON.stringify({ score: 34 }));
+    if (url.endsWith("/v1/rating/claim")) return claimed++ ? new Response(JSON.stringify({ code: "invalid_request", message: "has a rating", retryable: false }), { status: 400 }) : new Response(JSON.stringify({ score: 34 }));
     const days = Number(new URL(url).searchParams.get("days"));
     return paid ? new Response(JSON.stringify({ days, points: [] })) : new Response(JSON.stringify({ code: "forbidden_tier", message: "paid", retryable: false }), { status: 403 });
   }
@@ -36,7 +36,7 @@ const sections = Array.from({ length: 70 }, (_, i) => ({ stars: 3 + (i % 3), not
 const play = await api.postPlay({ song: "beatsaver:3a5d4", durationSec: 180, completed: true, mode: "flow", input: "webcam",
   ratingKey: "flow-webcam", sections, accuracy: 91.5, avgStars: 4.1, rating: { before: 2, after: 2.3 } });
 let sent = ratingCalls.at(-1);
-assert.equal(sent.method, "POST"); assert.ok(sent.url.endsWith("/v1/plays")); assert.equal(sent.auth, "Bearer tok");
+assert.equal(sent.method, "POST"); assert.ok(sent.url.endsWith("/v1/activity")); assert.equal(sent.auth, "Bearer tok");
 assert.equal(sent.body.kind, "song_play", "kind defaults to song_play");
 assert.equal(sent.body.sections.length, 64, "sections capped at 64");
 assert.deepEqual([sent.body.ratingKey, sent.body.accuracy, sent.body.avgStars, sent.body.rating], ["flow-webcam", 91.5, 4.1, { before: 2, after: 2.3 }], "v2 fields sent");
@@ -46,7 +46,7 @@ await assert.rejects(() => api.postPlay({ song: "x", ratingKey: "flow-mouse" }),
 assert.deepEqual(await api.getRating(), { score: 12, blended: 2.1 }); assert.equal(ratingCalls.at(-1).method, "GET");
 const guest = { "flow-webcam": { R: 3.2, sigma: 0.7, sections: 12 } };
 assert.deepEqual(await api.claimGuestRating(guest), { score: 34 }); assert.deepEqual(ratingCalls.at(-1).body, { ratings: guest });
-await assert.rejects(() => api.claimGuestRating(guest), (e) => e.code === "already_rated" && e.status === 409, "second claim refused");
+assert.deepEqual(await api.claimGuestRating(guest), { score: 12, blended: 2.1 }, "second claim: already rated, the account's own rating is returned");
 assert.deepEqual(await api.getRatingHistory(30), { days: 30, points: [] }); assert.ok(ratingCalls.at(-1).url.endsWith("/v1/rating/history?days=30"));
 await api.getRatingHistory(); assert.ok(ratingCalls.at(-1).url.endsWith("days=90"), "history defaults to 90 days");
 await assert.rejects(() => (paid = false, api.getRatingHistory(90)), (e) => e.code === "forbidden_tier" && e.status === 403, "history is paid");
