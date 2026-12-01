@@ -12,12 +12,22 @@
 //   await api.subscribe();          // goes to the payment page
 //   await api.manageBilling();      // goes to the billing page
 //   await api.request("/v1/requests", {method: "POST", body: {...}}) // token attached
+//   await api.postPlay({song, ratingKey, sections, ...}); await api.getRating();
+//   await api.claimGuestRating(sessionRatings); await api.getRatingHistory(90);
 
 /**
  * @typedef {{beginSignIn(o?: {provider?: string}): Promise<void>, completeSignIn(url: string): Promise<void>,
  *   getToken(): Promise<string | null>, signOut(): Promise<void>}} SignInProvider
  * @typedef {{athleteId: string, email?: string, tier: "free" | "paid" | "admin"}} AthleteView
+ * @typedef {"flow-webcam" | "flow-vr" | "boxing-webcam" | "boxing-vr"} RatingKey
+ * @typedef {{kind?: "song_play" | "playlist_play", song?: string, playlist?: string, durationSec?: number,
+ *   completed?: boolean, mode?: "flow" | "boxing", input?: string, score?: {points?: number, accuracy?: number, combo?: number},
+ *   calories?: number, ratingKey?: RatingKey, sections?: {stars: number, notes: number, s: number}[],
+ *   accuracy?: number, avgStars?: number, rating?: {before: number, after: number}}} PlayEvent
  */
+
+/** The four internal ratings: mode × input family. */
+export const RATING_KEYS = ["flow-webcam", "flow-vr", "boxing-webcam", "boxing-vr"];
 
 export class AeroApiError extends Error {
   /** @param {string} code @param {string} message @param {number} status @param {boolean} retryable */
@@ -100,6 +110,41 @@ export function createAeroWebApi(o) {
     async manageBilling() {
       const { body } = await request("/v1/billing/portal", { method: "POST" });
       loc.assign(body.url);
+    },
+
+    // Athlete score (plan 2026-12-01-athlete-score §5). Guests keep ratings in
+    // sessionStorage and send nothing, so postPlay/getRating return null when signed out.
+
+    /**
+     * Record a song or playlist play. v2 song_play fields: ratingKey, sections (≤ 64 of
+     * {stars, notes, s}), accuracy, avgStars, rating {before, after}. Returns the API body
+     * (the event id and, for rated plays, the recomputed rating).
+     * @param {PlayEvent} event
+     */
+    async postPlay(event) {
+      if (!(await o.signIn.getToken())) return null;
+      if (event.ratingKey !== undefined && !RATING_KEYS.includes(event.ratingKey)) throw new AeroApiError("invalid_request", "unknown ratingKey", 400, false);
+      const body = { kind: "song_play", ...event, ...(event.sections ? { sections: event.sections.slice(0, 64) } : {}) };
+      return (await request("/v1/plays", { method: "POST", body })).body;
+    },
+    /** The four ratings plus the blended athlete score (0–100). */
+    async getRating() {
+      if (!(await o.signIn.getToken())) return null;
+      return (await request("/v1/rating")).body;
+    },
+    /**
+     * Adopt the guest's session ratings into the account (once, only while it has none;
+     * the server bounds R ≤ 6.5, σ ≥ 0.5). Returns the rating view, or null when refused.
+     * @param {Partial<Record<RatingKey, {R: number, sigma: number, sections?: number}>>} ratings
+     */
+    async claimGuestRating(ratings) {
+      const { status, body } = await request("/v1/rating/claim", { method: "POST", body: { ratings } });
+      return status === 404 ? null : body;
+    },
+    /** Daily rating points for the last `days` days (paid). @param {number} [days] */
+    async getRatingHistory(days = 90) {
+      const d = Math.max(1, Math.min(365, Math.floor(days) || 90));
+      return (await request(`/v1/rating/history?days=${d}`)).body;
     },
 
     request,
