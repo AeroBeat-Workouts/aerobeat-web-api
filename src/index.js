@@ -18,7 +18,7 @@
 /**
  * @typedef {{beginSignIn(o?: {provider?: string}): Promise<void>, completeSignIn(url: string): Promise<void>,
  *   getToken(): Promise<string | null>, signOut(): Promise<void>}} SignInProvider
- * @typedef {{athleteId: string, email?: string, tier: "free" | "paid" | "admin", roles?: string[], devMode?: boolean, capture?: boolean}} AthleteView
+ * @typedef {{athleteId: string, email?: string, tier: "free" | "paid" | "admin", roles?: string[], devMode?: boolean, capture?: boolean, ageRequired?: boolean, friends?: any}} AthleteView
  * @typedef {"flow-webcam" | "flow-vr" | "boxing-webcam" | "boxing-vr"} RatingKey
  * @typedef {{kind?: "song_play" | "playlist_play", song?: string, playlist?: string, durationSec?: number,
  *   completed?: boolean, mode?: "flow" | "boxing", input?: string, score?: {points?: number, accuracy?: number, combo?: number},
@@ -89,7 +89,8 @@ export function createAeroWebApi(o) {
   async function refreshAthlete() {
     if (!(await o.signIn.getToken())) { set(null); return null; }
     const { body } = await request("/v1/me");
-    set(body ? { athleteId: body.athleteId, tier: body.tier, roles: body.roles ?? [], devMode: Boolean(body.devMode), capture: Boolean(body.capture), ...(body.email ? { email: body.email } : {}) } : null);
+    set(body ? { athleteId: body.athleteId, tier: body.tier, roles: body.roles ?? [], devMode: Boolean(body.devMode), capture: Boolean(body.capture), ...(body.email ? { email: body.email } : {}),
+      ...("ageRequired" in body ? { ageRequired: Boolean(body.ageRequired), friends: body.friends ?? null } : {}) } : null);
     return athlete;
   }
 
@@ -191,6 +192,50 @@ export function createAeroWebApi(o) {
     async setCaptureOptOut(optOut) {
       await request("/v1/me/prefs", { method: "PUT", body: { captureOptOut: Boolean(optOut) } });
       await refreshAthlete();
+    },
+
+    // Friends (plan: aerobeat-web-assembly/.plans/2026-12-01-friends-design.md). Signed-in only.
+    friends: {
+      /** Age step at first sign-in. Under 13 deletes the account; the caller then signs out. @param {number} month @param {number} year */
+      async setAge(month, year) { const r = (await request("/v1/me/age", { method: "PUT", body: { month, year } })).body; if (r?.band === "under13") { set(null); await o.signIn.signOut(); } else await refreshAthlete(); return r; },
+      async me() { return (await request("/v1/friends/me")).body; },
+      /** @param {{handle?: string, enabled?: boolean, searchable?: boolean, share?: Record<string, boolean>}} changes */
+      async update(changes) { const r = (await request("/v1/friends/me", { method: "PUT", body: changes })).body; await refreshAthlete(); return r; },
+      async rotateCode() { return (await request("/v1/friends/code/rotate", { method: "POST", body: {} })).body; },
+      async invite() { return (await request("/v1/friends/invites", { method: "POST", body: {} })).body; },
+      /** @param {{code?: string, handle?: string, invite?: string}} by */
+      async request(by) { return (await request("/v1/friends/requests", { body: by })).body; },
+      /** @param {string} athleteId */
+      async accept(athleteId) { return (await request(`/v1/friends/requests/${encodeURIComponent(athleteId)}/accept`, { method: "POST", body: {} })).body; },
+      /** @param {string} athleteId */
+      async decline(athleteId) { return (await request(`/v1/friends/requests/${encodeURIComponent(athleteId)}/decline`, { method: "POST", body: {} })).body; },
+      async list() { return (await request("/v1/friends")).body; },
+      /** @param {string} athleteId */
+      async remove(athleteId) { return (await request(`/v1/friends/${encodeURIComponent(athleteId)}`, { method: "DELETE" })).body; },
+      /** @param {string} athleteId @param {boolean} [on] */
+      async block(athleteId, on = true) { return (await request(`/v1/friends/${encodeURIComponent(athleteId)}/block`, { method: on ? "POST" : "DELETE", ...(on ? { body: {} } : {}) })).body; },
+      /** @param {string} athleteId @param {"offensive_handle" | "harassment" | "cheating"} reason */
+      async report(athleteId, reason) { return (await request("/v1/reports", { body: { athlete: athleteId, reason } })).body; },
+      async view() { return (await request("/v1/friends/view")).body; },
+      async feed() { return (await request("/v1/friends/feed")).body; },
+      async news() { return (await request("/v1/friends/news")).body; },
+      /** @param {string} playlistId */
+      async playlist(playlistId) { return (await request(`/v1/friends/playlist/${encodeURIComponent(playlistId)}`)).body; },
+      /** @param {string} owner @param {string} workoutId @param {"thumbs_up" | "hundred" | "high_five" | "heart" | "fire" | null} emoji */
+      async react(owner, workoutId, emoji) { return (await request(`/v1/friends/feed/${encodeURIComponent(owner)}/${encodeURIComponent(workoutId)}/reaction`, emoji ? { method: "PUT", body: { emoji } } : { method: "DELETE" })).body; },
+      async referrals() { return (await request("/v1/friends/referrals")).body; },
+      async trends() { return (await request("/v1/me/trends")).body; },
+    },
+    notify: {
+      async get() { return (await request("/v1/notify/me")).body; },
+      /** @param {{email?: Record<string, boolean>, tz?: string}} changes */
+      async update(changes) { return (await request("/v1/notify/me", { method: "PUT", body: changes })).body; },
+      /** @param {string} phone @param {boolean} consent */
+      async smsStart(phone, consent) { return (await request("/v1/notify/sms/start", { body: { phone, consent } })).body; },
+      /** @param {string} code */
+      async smsConfirm(code) { return (await request("/v1/notify/sms/confirm", { body: { code } })).body; },
+      async smsStop() { return (await request("/v1/notify/sms", { method: "DELETE" })).body; },
+      async alerts() { return (await request("/v1/notify/alerts")).body; },
     },
 
     request,

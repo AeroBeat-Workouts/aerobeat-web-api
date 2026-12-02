@@ -59,3 +59,22 @@ console.log("web-api unit checks passed");
 
 assert.equal(browserRegion(["en-US"]), "US"); assert.equal(browserRegion(["de"]), "DE", "maximized locale"); assert.equal(browserRegion([]), undefined);
 console.log("web-api region checks passed");
+
+// Friends client: paths and methods.
+{
+  const seen = []; let tok = "t";
+  const f = async (url, init) => { seen.push([init.method, url.replace("https://api.aerobeat-workouts.com", ""), init.body ? JSON.parse(init.body) : undefined]);
+    if (url.endsWith("/v1/me")) return new Response(JSON.stringify({ athleteId: "a", tier: "free", ageRequired: true, friends: null }));
+    if (url.endsWith("/v1/me/age")) return new Response(JSON.stringify({ band: JSON.parse(init.body).year > 2015 ? "under13" : "adult" }));
+    return new Response(JSON.stringify({ ok: true })); };
+  const api2 = createAeroWebApi({ signIn: { getToken: async () => tok, signOut: async () => { tok = null; } }, fetch: f, location: { href: "http://x/" }, history: { replaceState() {} } });
+  await api2.ready(); assert.equal(api2.athlete.ageRequired, true);
+  await api2.friends.request({ code: "K7QM-2P" }); assert.deepEqual(seen.at(-1), ["POST", "/v1/friends/requests", { code: "K7QM-2P" }]);
+  await api2.friends.react("b", "w1", "fire"); assert.deepEqual(seen.at(-1), ["PUT", "/v1/friends/feed/b/w1/reaction", { emoji: "fire" }]);
+  await api2.friends.react("b", "w1", null); assert.equal(seen.at(-1)[0], "DELETE");
+  await api2.friends.block("b"); assert.deepEqual(seen.at(-1).slice(0, 2), ["POST", "/v1/friends/b/block"]);
+  await api2.friends.block("b", false); assert.deepEqual(seen.at(-1).slice(0, 2), ["DELETE", "/v1/friends/b/block"]);
+  await api2.notify.smsStart("4155552671", true); assert.deepEqual(seen.at(-1), ["POST", "/v1/notify/sms/start", { phone: "4155552671", consent: true }]);
+  await api2.friends.setAge(1, 2017); assert.equal(api2.athlete, null, "under 13 signs out");
+  console.log("friends client unit checks passed");
+}
