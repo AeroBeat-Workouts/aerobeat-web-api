@@ -201,6 +201,8 @@ export function createAeroWebApi(o) {
       async me() { return (await request("/v1/friends/me")).body; },
       /** @param {{handle?: string, enabled?: boolean, searchable?: boolean, share?: Record<string, boolean>}} changes */
       async update(changes) { const r = (await request("/v1/friends/me", { method: "PUT", body: changes })).body; await refreshAthlete(); return r; },
+      /** Delete all friends data (keeps only the age band). */
+      async deleteAll() { const r = (await request("/v1/friends/me", { method: "DELETE" })).body; await refreshAthlete(); return r; },
       async rotateCode() { return (await request("/v1/friends/code/rotate", { method: "POST", body: {} })).body; },
       async invite() { return (await request("/v1/friends/invites", { method: "POST", body: {} })).body; },
       /** @param {{code?: string, handle?: string, invite?: string}} by */
@@ -230,8 +232,8 @@ export function createAeroWebApi(o) {
       async get() { return (await request("/v1/notify/me")).body; },
       /** @param {{email?: Record<string, boolean>, tz?: string}} changes */
       async update(changes) { return (await request("/v1/notify/me", { method: "PUT", body: changes })).body; },
-      /** @param {string} phone @param {boolean} consent */
-      async smsStart(phone, consent) { return (await request("/v1/notify/sms/start", { body: { phone, consent } })).body; },
+      /** Sends the browser's time zone for quiet hours. @param {string} phone @param {boolean} consent */
+      async smsStart(phone, consent) { return (await request("/v1/notify/sms/start", { body: { phone, consent, tz: Intl.DateTimeFormat().resolvedOptions().timeZone } })).body; },
       /** @param {string} code */
       async smsConfirm(code) { return (await request("/v1/notify/sms/confirm", { body: { code } })).body; },
       async smsStop() { return (await request("/v1/notify/sms", { method: "DELETE" })).body; },

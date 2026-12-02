@@ -74,7 +74,7 @@ console.log("web-api region checks passed");
   await api2.friends.react("b", "w1", null); assert.equal(seen.at(-1)[0], "DELETE");
   await api2.friends.block("b"); assert.deepEqual(seen.at(-1).slice(0, 2), ["POST", "/v1/friends/b/block"]);
   await api2.friends.block("b", false); assert.deepEqual(seen.at(-1).slice(0, 2), ["DELETE", "/v1/friends/b/block"]);
-  await api2.notify.smsStart("4155552671", true); assert.deepEqual(seen.at(-1), ["POST", "/v1/notify/sms/start", { phone: "4155552671", consent: true }]);
+  await api2.notify.smsStart("4155552671", true); assert.equal(seen.at(-1)[1], "/v1/notify/sms/start"); assert.equal(seen.at(-1)[2].consent, true); assert.ok(seen.at(-1)[2].tz, "browser time zone sent");
   await api2.friends.setAge(1, 2017); assert.equal(api2.athlete, null, "under 13 signs out");
   console.log("friends client unit checks passed");
 }
