@@ -6,7 +6,7 @@ const signIn = { async beginSignIn(o) { navigated.push(["begin", o?.provider]); 
   async getToken() { return token; }, async signOut() { token = null; } };
 const fetch = async (url, init) => {
   calls.push([url, init.headers.authorization]);
-  if (url.endsWith("/v1/me")) return init.headers.authorization ? new Response(JSON.stringify({ athleteId: "a1", tier: "paid", email: "e@x" })) : new Response(JSON.stringify({ code: "unauthenticated", message: "no", retryable: false }), { status: 401 });
+  if (new URL(url).pathname === "/v1/me") return init.headers.authorization ? new Response(JSON.stringify({ athleteId: "a1", tier: "paid", email: "e@x" })) : new Response(JSON.stringify({ code: "unauthenticated", message: "no", retryable: false }), { status: 401 });
   if (url.endsWith("/v1/billing/checkout")) return new Response(JSON.stringify({ url: "https://pay" }));
   if (/\/v1\/(activity|rating)/.test(url)) {
     ratingCalls.push({ url, method: init.method, auth: init.headers.authorization, body: init.body ? JSON.parse(init.body) : undefined });
@@ -30,6 +30,32 @@ assert.equal(calls.at(-1)[1], "Bearer tok", "token attached");
 await api.subscribe(); assert.deepEqual(navigated.at(-1), ["go", "https://pay"]);
 await assert.rejects(() => api.request("/v1/requests", { body: {} }), (e) => e instanceof AeroApiError && e.code === "quota_exhausted" && e.status === 429);
 await api.signIn({ provider: "Google" }); assert.deepEqual(navigated.at(-1), ["begin", "Google"]);
+
+// Athlete refresh replaces progress, including when the service omits it.
+{
+  const days = [true, false, false, false, false, false, true];
+  let progress = { goalDays: 4, completedDays: 2, level: 1, points: 0, days };
+  const client = createAeroWebApi({ signIn, fetch: async (url, init) => {
+    assert.equal(init.method, "GET");
+    assert.equal(init.headers.authorization, "Bearer tok");
+    calls.push([url]);
+    return Response.json({ athleteId: "a1", tier: "paid", progress });
+  } });
+  const original = Intl.DateTimeFormat;
+  try {
+    Intl.DateTimeFormat = () => ({ resolvedOptions: () => ({ timeZone: "America/New_York" }) });
+    assert.deepEqual((await client.refresh()).progress, progress);
+    assert.ok(calls.at(-1)[0].endsWith("/v1/me?tz=America%2FNew_York"));
+    Intl.DateTimeFormat = undefined;
+    progress = { completedDays: 2, days };
+    await client.refresh();
+    assert.deepEqual(client.athlete.progress, progress);
+    assert.ok(calls.at(-1)[0].endsWith("/v1/me"));
+    progress = undefined;
+    await client.refresh();
+    assert.equal("progress" in client.athlete, false);
+  } finally { Intl.DateTimeFormat = original; }
+}
 
 // Athlete score: plays, rating, guest claim, history.
 const sections = Array.from({ length: 70 }, (_, i) => ({ stars: 3 + (i % 3), notes: 20, s: 0.9 }));
@@ -64,7 +90,7 @@ console.log("web-api region checks passed");
 {
   const seen = []; let tok = "t";
   const f = async (url, init) => { seen.push([init.method, url.replace("https://api.aerobeat-workouts.com", ""), init.body ? JSON.parse(init.body) : undefined]);
-    if (url.endsWith("/v1/me")) return new Response(JSON.stringify({ athleteId: "a", tier: "free", ageRequired: true, friends: null }));
+    if (new URL(url).pathname === "/v1/me") return new Response(JSON.stringify({ athleteId: "a", tier: "free", ageRequired: true, friends: null }));
     if (url.endsWith("/v1/me/age")) return new Response(JSON.stringify({ band: JSON.parse(init.body).year > 2015 ? "under13" : "adult" }));
     return new Response(JSON.stringify({ ok: true })); };
   const api2 = createAeroWebApi({ signIn: { getToken: async () => tok, signOut: async () => { tok = null; } }, fetch: f, location: { href: "http://x/" }, history: { replaceState() {} } });
