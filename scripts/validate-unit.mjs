@@ -51,6 +51,8 @@ await api.signIn({ provider: "Google" }); assert.deepEqual(navigated.at(-1), ["b
     await client.refresh();
     assert.deepEqual(client.athlete.progress, progress);
     assert.ok(calls.at(-1)[0].endsWith("/v1/me"));
+    progress = { goalDays: null, completedDays: 2, level: null, points: null, days };
+    assert.deepEqual((await client.refresh()).progress, progress);
     progress = undefined;
     await client.refresh();
     assert.equal("progress" in client.athlete, false);

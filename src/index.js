@@ -19,7 +19,7 @@
  * @typedef {{beginSignIn(o?: {provider?: string}): Promise<void>, completeSignIn(url: string): Promise<void>,
  *   getToken(): Promise<string | null>, signOut(): Promise<void>}} SignInProvider
  * @typedef {{athleteId: string, email?: string, tier: "free" | "paid" | "admin", roles?: string[], devMode?: boolean, capture?: boolean, ageRequired?: boolean, friends?: any, progress?: AthleteProgress}} AthleteView
- * @typedef {{goalDays?: number, completedDays?: number, level?: number, points?: number, days: boolean[]}} AthleteProgress Monday–Sunday flags
+ * @typedef {{goalDays?: number | null, completedDays?: number, level?: number | null, points?: number | null, days: boolean[]}} AthleteProgress Monday–Sunday flags
  * @typedef {"flow-webcam" | "flow-vr" | "boxing-webcam" | "boxing-vr"} RatingKey
  * @typedef {{kind?: "song_play" | "playlist_play", song?: string, playlist?: string, durationSec?: number,
  *   completed?: boolean, mode?: "flow" | "boxing", input?: string, score?: {points?: number, accuracy?: number, combo?: number},
