@@ -28,6 +28,12 @@ await api.claimGuestRating(guestRatings); // POST /v1/rating/claim; an already-r
 await api.getRatingHistory(90);           // GET /v1/rating/history?days=90 (paid)
 ```
 
+Athlete refresh sends the browser’s IANA time zone when available (for example,
+`GET /v1/me?tz=America%2FNew_York`), otherwise `GET /v1/me`.
+Optional `api.athlete.progress.days` contains seven local-week completion flags,
+Monday through Sunday. Hide progress when absent. Within progress, show only
+available numbers (`goalDays`, `completedDays`, `level`, `points`); zero is valid.
+
 `RATING_KEYS` lists the four ratings: `flow-webcam`, `flow-vr`, `boxing-webcam`, `boxing-vr`.
 
 Errors from the API are `AeroApiError` with the published `code`, `status`, `retryable`.
