@@ -87,11 +87,16 @@ export function createAeroWebApi(o) {
     return { status: res.status, body };
   }
 
-  async function refreshAthlete() {
-    if (!(await o.signIn.getToken())) { set(null); return null; }
+  /** Adds the browser's IANA time zone (`?tz=`) for local-day credit; omitted when unavailable (server falls back to UTC). @param {string} path */
+  function withTz(path) {
     let tz;
     try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* Time zone unavailable. */ }
-    const { body } = await request(tz ? `/v1/me?tz=${encodeURIComponent(tz)}` : "/v1/me");
+    return tz ? `${path}?tz=${encodeURIComponent(tz)}` : path;
+  }
+
+  async function refreshAthlete() {
+    if (!(await o.signIn.getToken())) { set(null); return null; }
+    const { body } = await request(withTz("/v1/me"));
     set(body ? { athleteId: body.athleteId, tier: body.tier, roles: body.roles ?? [], devMode: Boolean(body.devMode), capture: Boolean(body.capture), ...(body.email ? { email: body.email } : {}),
       ...(body.progress ? { progress: body.progress } : {}),
       ...("ageRequired" in body ? { ageRequired: Boolean(body.ageRequired), friends: body.friends ?? null } : {}) } : null);
@@ -143,7 +148,7 @@ export function createAeroWebApi(o) {
       if (!(await o.signIn.getToken())) return null;
       if (event.ratingKey !== undefined && !RATING_KEYS.includes(event.ratingKey)) throw new AeroApiError("invalid_request", "unknown ratingKey", 400, false);
       const body = { kind: "song_play", ...event, ...(event.sections ? { sections: event.sections.slice(0, 64) } : {}) };
-      return (await request("/v1/activity", { method: "POST", body })).body;
+      return (await request(withTz("/v1/activity"), { method: "POST", body })).body;
     },
     /** The four ratings plus the blended athlete score (0–100). */
     async getRating() {

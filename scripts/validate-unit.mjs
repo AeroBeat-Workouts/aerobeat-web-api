@@ -10,7 +10,7 @@ const fetch = async (url, init) => {
   if (url.endsWith("/v1/billing/checkout")) return new Response(JSON.stringify({ url: "https://pay" }));
   if (/\/v1\/(activity|rating)/.test(url)) {
     ratingCalls.push({ url, method: init.method, auth: init.headers.authorization, body: init.body ? JSON.parse(init.body) : undefined });
-    if (url.endsWith("/v1/activity")) return new Response(JSON.stringify({ id: "ev1", rating: { score: 12 } }), { status: 201 });
+    if (new URL(url).pathname === "/v1/activity") return new Response(JSON.stringify({ id: "ev1", rating: { score: 12 } }), { status: 201 });
     if (url.endsWith("/v1/rating")) return new Response(JSON.stringify({ score: 12, blended: 2.1 }));
     if (url.endsWith("/v1/rating/claim")) return claimed++ ? new Response(JSON.stringify({ code: "invalid_request", message: "has a rating", retryable: false }), { status: 400 }) : new Response(JSON.stringify({ score: 34 }));
     const days = Number(new URL(url).searchParams.get("days"));
@@ -64,7 +64,11 @@ const sections = Array.from({ length: 70 }, (_, i) => ({ stars: 3 + (i % 3), not
 const play = await api.postPlay({ song: "beatsaver:3a5d4", durationSec: 180, completed: true, mode: "flow", input: "webcam",
   ratingKey: "flow-webcam", sections, accuracy: 91.5, avgStars: 4.1, rating: { before: 2, after: 2.3 } });
 let sent = ratingCalls.at(-1);
-assert.equal(sent.method, "POST"); assert.ok(sent.url.endsWith("/v1/activity")); assert.equal(sent.auth, "Bearer tok");
+assert.equal(sent.method, "POST"); assert.equal(new URL(sent.url).pathname, "/v1/activity"); assert.equal(sent.auth, "Bearer tok");
+{
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  assert.equal(new URL(sent.url).searchParams.get("tz"), tz ?? null, "activity carries the browser time zone for weekly day credit");
+}
 assert.equal(sent.body.kind, "song_play", "kind defaults to song_play");
 assert.equal(sent.body.sections.length, 64, "sections capped at 64");
 assert.deepEqual([sent.body.ratingKey, sent.body.accuracy, sent.body.avgStars, sent.body.rating], ["flow-webcam", 91.5, 4.1, { before: 2, after: 2.3 }], "v2 fields sent");
