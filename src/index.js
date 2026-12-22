@@ -244,6 +244,21 @@ export function createAeroWebApi(o) {
       async alerts() { return (await request("/v1/notify/alerts")).body; },
     },
 
+    // Radio stations (Pro only; plan aerobeat-bsgen-service/.plans/2026-12-21-radio-stations.md §4.3).
+    // Free accounts get AeroApiError code "forbidden_tier", status 403.
+    /** Stations: name, cover, description, intensity band, tier and the current slot. */
+    async listStations() { return (await request("/v1/stations")).body; },
+    /** Today's slots, plus tomorrow's in the last hour before rollover. @param {string} stationId */
+    async stationSchedule(stationId) { return (await request(`/v1/stations/${encodeURIComponent(stationId)}/schedule`)).body; },
+    /** Server time in epoch ms (`GET /v1/time` → `{serverMs}`); feed to createStationClock. */
+    async serverTime() {
+      const { status, body } = await request("/v1/time");
+      if (status !== 200 || !Number.isFinite(body?.serverMs)) throw new AeroApiError("internal", "no server time", status, true);
+      return /** @type {number} */ (body.serverMs);
+    },
+
     request,
   };
 }
+
+export * from "./station-clock.js";

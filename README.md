@@ -46,6 +46,45 @@ sign-in page and live API with a throwaway user; needs AWS profile `aerobeat`).
 The game's sign-in button, Subscribe and Manage billing UI are not here; they belong to
 the AeroBeat app integration.
 
+## Radio stations (Pro only)
+
+Plan: `aerobeat-bsgen-service/.plans/2026-12-21-radio-stations.md` (§4.2, §4.3, §5.1, §5.2).
+Free accounts get `AeroApiError` code `forbidden_tier` (403) from all three routes.
+
+```js
+import { createStationClock, stationDayStartMs, nowPlaying, upcomingSlots,
+  audioGapMs, shouldCorrect, speakerDelayMs, DRIFT_THRESHOLD_MS } from "@aerobeat/web-api";
+
+await api.listStations();             // GET /v1/stations
+await api.stationSchedule("chill");   // GET /v1/stations/chill/schedule: today, plus tomorrow near rollover
+await api.serverTime();               // GET /v1/time → serverMs (epoch ms)
+
+const clock = createStationClock({ fetchServerMs: api.serverTime }); // now/wallNow injectable for tests
+await clock.sync();       // tune-in: 5 samples, keeps the shortest round trip (Cristian's algorithm)
+clock.serverNowMs();      // server time, anchored to performance.now(): device clock changes don't move it
+clock.lastSync;           // {offsetMs, rttMs, deviceSkewMs}; error is at most rttMs / 2
+await clock.resync();     // one sample, once per song in the gap
+
+const dayStart = stationDayStartMs(clock.serverNowMs());  // daily rollover, default 05:00 UTC
+nowPlaying(schedule, clock.serverNowMs(), dayStart);
+// → {slot, songPositionMs, inGap, finalGap}; slot is null past the last slot (or with no slots)
+upcomingSlots(schedule, clock.serverNowMs(), dayStart, { tomorrow });
+// → {now, next: [3 slots]}, continuing into tomorrow's slots when given; each has startMs
+
+const speaker = speakerDelayMs(audioContext);             // outputLatency + baseLatency in ms, else 0
+const gap = audioGapMs(audio.currentTime * 1000, station, speaker); // sync log value: speaker delay removed
+if (shouldCorrect(gap)) reseek();                         // once, in ghost preview (> 50 ms)
+if (shouldCorrect(gap, DRIFT_THRESHOLD_MS)) fixAtNextSong(); // > 150 ms: next song start, never mid-song
+```
+
+A slot is `{i, startSec, endSec, provider, mapId, versionHash, title, artist, cover, source}`, in
+seconds from the station day start. Each slot is followed by a 10-second gap; the last slot's
+gap and the leftover time to 86,400 s are the final gap. Schedules may be passed as the
+route body (`{slots}`) or a slot array.
+
+Song speed must stay at normal on stations so everyone stays on the shared clock; the game
+assembly disables the speed option there. This package has no UI or audio code.
+
 ## License
 
 The code is [MIT](LICENSE), Copyright (c) 2026 Gambit Games LLC.

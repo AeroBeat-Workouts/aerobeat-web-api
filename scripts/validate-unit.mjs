@@ -106,3 +106,74 @@ console.log("web-api region checks passed");
   await api2.friends.setAge(1, 2017); assert.equal(api2.athlete, null, "under 13 signs out");
   console.log("friends client unit checks passed");
 }
+
+// Radio stations: Pro-only routes, station clock, now playing, preview, audio correction.
+{
+  const { createStationClock, nowPlaying, stationDayStartMs, upcomingSlots, audioGapMs, shouldCorrect, speakerDelayMs, DRIFT_THRESHOLD_MS, DAY_MS } = await import("../src/index.js");
+  const seen = []; let pro = true;
+  const f = async (url, init) => { const p = new URL(url).pathname; seen.push([init.method, p]);
+    if (!pro) return new Response(JSON.stringify({ code: "forbidden_tier", message: "Pro only", retryable: false }), { status: 403 });
+    if (p === "/v1/time") return new Response(JSON.stringify({ serverMs: 1234 }));
+    if (p === "/v1/stations") return new Response(JSON.stringify({ stations: [{ id: "chill" }] }));
+    return new Response(JSON.stringify({ slots: [] })); };
+  const api3 = createAeroWebApi({ signIn: { getToken: async () => "t" }, fetch: f });
+  assert.deepEqual(await api3.listStations(), { stations: [{ id: "chill" }] }); assert.deepEqual(seen.at(-1), ["GET", "/v1/stations"]);
+  await api3.stationSchedule("lo fi"); assert.deepEqual(seen.at(-1), ["GET", "/v1/stations/lo%20fi/schedule"]);
+  assert.equal(await api3.serverTime(), 1234); assert.deepEqual(seen.at(-1), ["GET", "/v1/time"]);
+  pro = false;
+  for (const call of [() => api3.listStations(), () => api3.stationSchedule("chill"), () => api3.serverTime()])
+    await assert.rejects(call, (e) => e instanceof AeroApiError && e.code === "forbidden_tier" && e.status === 403, "stations are Pro only");
+
+  // Shortest round trip wins (Cristian): offset = serverMs + rtt/2 − local arrival.
+  let mono = 1000; const replies = [[100, 5000], [20, 5100], [60, 5200]]; let n = 0;
+  const clock = createStationClock({ now: () => mono, wallNow: () => 9_999_999,
+    fetchServerMs: async () => { const [rtt, server] = replies[n++ % replies.length]; mono += rtt; return server; } });
+  assert.throws(() => clock.serverNowMs(), /not synced/);
+  await clock.sync(3);
+  // Sample 2 left at 1100, arrived at 1120, server said 5100: offset = 5100 + 10 − 1120.
+  assert.deepEqual([clock.lastSync.offsetMs, clock.lastSync.rttMs], [3990, 20], "shortest RTT sample kept");
+  assert.equal(clock.serverNowMs(), mono + 3990);
+  // Monotonic anchoring: a device clock jump moves nothing.
+  let wall = 1_000_000; const wallJump = createStationClock({ now: () => mono, wallNow: () => wall, fetchServerMs: async () => 50_000 });
+  await wallJump.sync(1); const a = wallJump.serverNowMs(); mono += 500; wall += 3_600_000; // device clock jumps an hour
+  assert.equal(wallJump.serverNowMs() - a, 500, "station time follows the monotonic clock only");
+  // resync is one sample; failed samples are skipped, all failing throws.
+  n = 0; const before = n; await clock.resync(); assert.equal(n - before, 1, "resync takes one sample");
+  let fails = 0; const flaky = createStationClock({ now: () => mono, fetchServerMs: async () => { if (fails++ < 2) throw new Error("net"); return 1; } });
+  await flaky.sync(3); assert.equal(flaky.lastSync.rttMs, 0);
+  await assert.rejects(() => createStationClock({ fetchServerMs: async () => { throw new Error("down"); } }).sync(2), /down/);
+
+  // Station day starts at the POTD rollover hour in UTC.
+  const day = Date.UTC(2026, 11, 22, 5);
+  assert.equal(stationDayStartMs(day + 3_600_000), day); assert.equal(stationDayStartMs(day - 1), day - DAY_MS, "before 05:00 UTC is yesterday's day");
+  assert.equal(stationDayStartMs(Date.UTC(2026, 11, 22, 7), 6), Date.UTC(2026, 11, 22, 6));
+
+  const slot = (i, startSec, len) => ({ i, startSec, endSec: startSec + len, provider: "beatsaver", mapId: `m${i}`, versionHash: `h${i}`, title: `t${i}`, artist: "a", cover: "c", source: "pool" });
+  const today = { slots: [slot(0, 0, 200), slot(1, 210, 100), slot(2, 320, 150)] }; // last song ends 470, its gap 480
+  const at = (sec) => nowPlaying(today, day + sec * 1000, day);
+  assert.deepEqual(at(0), { slot: today.slots[0], songPositionMs: 0, inGap: false, finalGap: false }, "start of day");
+  assert.deepEqual(at(250.5), { slot: today.slots[1], songPositionMs: 40_500, inGap: false, finalGap: false }, "middle of a song");
+  assert.deepEqual([at(205).slot.i, at(205).inGap, at(205).songPositionMs], [0, true, 205_000], "the gap after a song");
+  assert.deepEqual([at(210).slot.i, at(210).inGap], [1, false], "next slot starts after the 10 s gap");
+  assert.deepEqual([at(475).slot.i, at(475).inGap, at(475).finalGap], [2, true, true], "last slot's gap is the final gap");
+  assert.deepEqual(at(5000), { slot: null, songPositionMs: 0, inGap: true, finalGap: true }, "past the last slot");
+  assert.deepEqual(at(-30).slot, today.slots[0], "before day start clamps to 0"); assert.equal(at(-30).songPositionMs, 0);
+  assert.equal(at(86_400 + 5).slot, null, "after rollover clamps to the end of this day");
+  assert.equal(nowPlaying([], day, day).slot, null, "no slots: off air"); assert.equal(nowPlaying(today.slots, day + 1000, day).slot.i, 0, "plain slot arrays work");
+
+  // Preview: now playing + next 3, wrapping into tomorrow when given.
+  const tomorrow = [slot(0, 0, 100), slot(1, 110, 100), slot(2, 220, 100)];
+  const ids = (u) => [u.now?.i ?? null, u.next.map((s) => `${s.startMs >= day + DAY_MS ? "T" : "D"}${s.i}`)];
+  assert.deepEqual(ids(upcomingSlots(today, day + 10_000, day)), [0, ["D1", "D2"]], "no tomorrow: only today's");
+  assert.deepEqual(ids(upcomingSlots(today, day + 250_000, day, { tomorrow })), [1, ["D2", "T0", "T1"]], "wraps to tomorrow");
+  assert.deepEqual(ids(upcomingSlots(today, day + 5_000_000, day, { tomorrow })), [null, ["T0", "T1", "T2"]], "final gap shows tomorrow's first songs");
+  assert.equal(upcomingSlots(today, day + 250_000, day, { tomorrow }).next[1].startMs, day + DAY_MS, "tomorrow's start times are absolute");
+
+  // One-time correction (> 50 ms) vs next-song drift (> 150 ms); speaker delay is separate.
+  assert.equal(audioGapMs(10_040, 10_000), 40); assert.equal(shouldCorrect(40), false); assert.equal(shouldCorrect(-51), true);
+  assert.equal(shouldCorrect(120, DRIFT_THRESHOLD_MS), false); assert.equal(shouldCorrect(151, DRIFT_THRESHOLD_MS), true);
+  const delay = speakerDelayMs({ outputLatency: 0.03, baseLatency: 0.01 });
+  assert.ok(Math.abs(delay - 40) < 1e-9); assert.equal(speakerDelayMs({}), 0); assert.equal(speakerDelayMs(undefined), 0);
+  assert.equal(audioGapMs(10_060, 10_000, 40), 20, "sync log value excludes speaker delay");
+  console.log("radio station unit checks passed");
+}
