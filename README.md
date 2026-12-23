@@ -51,7 +51,7 @@ the AeroBeat app integration.
 ## Radio stations (Pro only)
 
 Plan: `aerobeat-bsgen-service/.plans/2026-12-21-radio-stations.md` (§4.2, §4.3, §5.1, §5.2).
-Free accounts get `AeroApiError` code `forbidden_tier` (403) from all three routes.
+Free accounts get `AeroApiError` code `forbidden_tier` (403) from all four routes.
 
 ```js
 import { createStationClock, stationDayStartMs, nowPlaying, upcomingSlots,
@@ -59,6 +59,7 @@ import { createStationClock, stationDayStartMs, nowPlaying, upcomingSlots,
 
 await api.listStations();             // GET /v1/stations
 await api.stationSchedule("chill");   // GET /v1/stations/chill/schedule: today, plus tomorrow near rollover
+await api.stationStats("chill");      // GET /v1/stations/chill/stats?tz=: this athlete's points, grade and leaderboards
 await api.serverTime();               // GET /v1/time → serverMs (epoch ms)
 
 const clock = createStationClock({ fetchServerMs: api.serverTime }); // now/wallNow injectable for tests

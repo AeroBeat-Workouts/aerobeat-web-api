@@ -114,8 +114,8 @@ console.log("web-api region checks passed");
 // Radio stations: Pro-only routes, station clock, now playing, preview, audio correction.
 {
   const { createStationClock, nowPlaying, stationDayStartMs, upcomingSlots, audioGapMs, shouldCorrect, speakerDelayMs, DRIFT_THRESHOLD_MS, DAY_MS } = await import("../src/index.js");
-  const seen = []; let pro = true;
-  const f = async (url, init) => { const p = new URL(url).pathname; seen.push([init.method, p]);
+  const seen = []; let pro = true, search = "";
+  const f = async (url, init) => { const u = new URL(url), p = u.pathname; search = u.search; seen.push([init.method, p]);
     if (!pro) return new Response(JSON.stringify({ code: "forbidden_tier", message: "Pro only", retryable: false }), { status: 403 });
     if (p === "/v1/time") return new Response(JSON.stringify({ serverMs: 1234 }));
     if (p === "/v1/stations") return new Response(JSON.stringify({ stations: [{ id: "chill" }] }));
@@ -123,9 +123,10 @@ console.log("web-api region checks passed");
   const api3 = createAeroWebApi({ signIn: { getToken: async () => "t" }, fetch: f });
   assert.deepEqual(await api3.listStations(), { stations: [{ id: "chill" }] }); assert.deepEqual(seen.at(-1), ["GET", "/v1/stations"]);
   await api3.stationSchedule("lo fi"); assert.deepEqual(seen.at(-1), ["GET", "/v1/stations/lo%20fi/schedule"]);
+  await api3.stationStats("lo fi"); assert.deepEqual(seen.at(-1), ["GET", "/v1/stations/lo%20fi/stats"]); assert.equal(search, `?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, "stats send the local time zone");
   assert.equal(await api3.serverTime(), 1234); assert.deepEqual(seen.at(-1), ["GET", "/v1/time"]);
   pro = false;
-  for (const call of [() => api3.listStations(), () => api3.stationSchedule("chill"), () => api3.serverTime()])
+  for (const call of [() => api3.listStations(), () => api3.stationSchedule("chill"), () => api3.stationStats("chill"), () => api3.serverTime()])
     await assert.rejects(call, (e) => e instanceof AeroApiError && e.code === "forbidden_tier" && e.status === 403, "stations are Pro only");
 
   // Shortest round trip wins (Cristian): offset = serverMs + rtt/2 − local arrival.

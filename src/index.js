@@ -255,6 +255,8 @@ export function createAeroWebApi(o) {
     async listStations() { return (await request("/v1/stations")).body; },
     /** Today's slots, plus tomorrow's in the last hour before rollover. @param {string} stationId */
     async stationSchedule(stationId) { return (await request(`/v1/stations/${encodeURIComponent(stationId)}/schedule`)).body; },
+    /** This athlete's points, accuracy, grade and leaderboards for one station. @param {string} stationId */
+    async stationStats(stationId) { return (await request(withTz(`/v1/stations/${encodeURIComponent(stationId)}/stats`))).body; },
     /** Server time in epoch ms (`GET /v1/time` → `{serverMs}`); feed to createStationClock. */
     async serverTime() {
       const { status, body } = await request("/v1/time");
