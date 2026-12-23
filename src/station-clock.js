@@ -42,11 +42,16 @@ export function createStationClock({ fetchServerMs, now = () => performance.now(
     return { offsetMs: serverMs + rttMs / 2 - t1, rttMs, wall: wallNow() - t1 };
   }
 
-  /** Take `samples` readings in turn and keep the one with the shortest round trip. @param {number} [samples] */
-  async function sync(samples = 5) {
+  /**
+   * Take `samples` readings in turn and keep the one with the shortest round trip.
+   * `pause` is awaited between readings, outside the timed round trip, so a caller can space them out.
+   * @param {number} [samples] @param {{pause?: () => Promise<unknown>}} [options]
+   */
+  async function sync(samples = 5, { pause } = {}) {
     /** @type {Awaited<ReturnType<typeof sample>> | null} */ let best = null;
     let error;
     for (let k = 0; k < Math.max(1, samples); k++) {
+      if (k && pause) await pause();
       try { const s = await sample(); if (!best || s.rttMs < best.rttMs) best = s; } catch (e) { error = e; }
     }
     if (!best) throw error;

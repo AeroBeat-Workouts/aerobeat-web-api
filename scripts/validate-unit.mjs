@@ -138,6 +138,10 @@ console.log("web-api region checks passed");
   // Sample 2 left at 1100, arrived at 1120, server said 5100: offset = 5100 + 10 − 1120.
   assert.deepEqual([clock.lastSync.offsetMs, clock.lastSync.rttMs], [3990, 20], "shortest RTT sample kept");
   assert.equal(clock.serverNowMs(), mono + 3990);
+  // A pause runs between samples only, and never counts towards a round trip.
+  let pauses = 0; n = 0; await clock.sync(3, { pause: async () => { pauses += 1; mono += 200; } });
+  assert.deepEqual([pauses, clock.lastSync.rttMs], [2, 20], "pause between samples is not timed");
+  n = 0; await clock.sync(3);
   // Monotonic anchoring: a device clock jump moves nothing.
   let wall = 1_000_000; const wallJump = createStationClock({ now: () => mono, wallNow: () => wall, fetchServerMs: async () => 50_000 });
   await wallJump.sync(1); const a = wallJump.serverNowMs(); mono += 500; wall += 3_600_000; // device clock jumps an hour
