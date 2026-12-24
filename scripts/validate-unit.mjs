@@ -146,8 +146,19 @@ console.log("web-api region checks passed");
   let wall = 1_000_000; const wallJump = createStationClock({ now: () => mono, wallNow: () => wall, fetchServerMs: async () => 50_000 });
   await wallJump.sync(1); const a = wallJump.serverNowMs(); mono += 500; wall += 3_600_000; // device clock jumps an hour
   assert.equal(wallJump.serverNowMs() - a, 500, "station time follows the monotonic clock only");
-  // resync is one sample; failed samples are skipped, all failing throws.
+  // A prompt resync takes one sample; failed samples are skipped, all failing throws.
   n = 0; const before = n; await clock.resync(); assert.equal(n - before, 1, "resync takes one sample");
+  // Resync against a true offset of 4000: `back` delays the reply (a busy main thread).
+  let back = 0, asked = 0, truth = 4000;
+  const busy = createStationClock({ now: () => mono, fetchServerMs: async () => { asked++; mono += 20; const server = mono + truth; mono += 20 + back; return server; } });
+  await busy.sync(1); const offsetNow = () => Math.round(busy.serverNowMs() - mono);
+  back = 2400; asked = 0;
+  const slow = await busy.resync();
+  assert.deepEqual([asked, offsetNow(), slow.rttMs, Math.round(slow.stepMs), slow.appliedMs], [3, 4000, 2440, -1200, 0], "slow replies are retried, then ignored");
+  back = 0; truth = 4400; asked = 0;
+  await busy.resync(); assert.deepEqual([asked, offsetNow()], [1, 4100], "a mid-song step is limited");
+  await busy.resync({ maxStepMs: Infinity }); assert.equal(offsetNow(), 4400, "unlimited when nothing plays");
+  truth = 64_400; await busy.resync(); assert.equal(offsetNow(), 64_400, "a slept tab jumps at once");
   let fails = 0; const flaky = createStationClock({ now: () => mono, fetchServerMs: async () => { if (fails++ < 2) throw new Error("net"); return 1; } });
   await flaky.sync(3); assert.equal(flaky.lastSync.rttMs, 0);
   await assert.rejects(() => createStationClock({ fetchServerMs: async () => { throw new Error("down"); } }).sync(2), /down/);

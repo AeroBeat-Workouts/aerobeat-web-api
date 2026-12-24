@@ -7,7 +7,7 @@
 //   await clock.sync();                                  // tune-in: 5 samples, shortest round trip wins
 //   const dayStart = stationDayStartMs(clock.serverNowMs());
 //   nowPlaying(schedule, clock.serverNowMs(), dayStart); // {slot, songPositionMs, inGap, finalGap}
-//   await clock.resync();                                // once per song, in the gap
+//   await clock.resync();                                // once per song; slow replies are ignored
 
 /**
  * @typedef {{i: number, startSec: number, endSec: number, provider: string, mapId: string, versionHash: string,
@@ -23,6 +23,14 @@ export const CORRECTION_THRESHOLD_MS = 50;
 /** Drift beyond this is corrected at the next song start, in the gap (never mid-song). */
 export const DRIFT_THRESHOLD_MS = 150;
 
+/** A resync reply slower than the best round trip seen by more than this (or double it) is ignored. */
+const RTT_SLACK_MS = 100;
+/** Most a resync moves the clock while a station is playing. */
+export const RESYNC_MAX_STEP_MS = 100;
+/** A clock proven wrong by more than this (a slept tab) jumps at once. */
+const JUMP_MS = 1000;
+const RESYNC_SAMPLES = 3;
+
 /**
  * Cristian's algorithm anchored to the monotonic clock: offset = serverMs + rtt/2 − local,
  * where local is `now()` (performance.now) when the reply arrived. A changed device clock
@@ -33,6 +41,7 @@ export const DRIFT_THRESHOLD_MS = 150;
 export function createStationClock({ fetchServerMs, now = () => performance.now(), wallNow = Date.now }) {
   /** @type {number | null} */ let offset = null;
   /** @type {{offsetMs: number, rttMs: number, deviceSkewMs: number} | null} */ let lastSync = null;
+  let bestRttMs = Infinity;
 
   async function sample() {
     const t0 = now();
@@ -55,15 +64,48 @@ export function createStationClock({ fetchServerMs, now = () => performance.now(
       try { const s = await sample(); if (!best || s.rttMs < best.rttMs) best = s; } catch (e) { error = e; }
     }
     if (!best) throw error;
-    offset = best.offsetMs;
-    lastSync = { offsetMs: best.offsetMs, rttMs: best.rttMs, deviceSkewMs: best.offsetMs - best.wall };
+    return keep(best, best.offsetMs);
+  }
+
+  /** @param {Awaited<ReturnType<typeof sample>>} s @param {number} offsetMs */
+  function keep(s, offsetMs) {
+    offset = offsetMs;
+    bestRttMs = Math.min(bestRttMs, s.rttMs);
+    lastSync = { offsetMs, rttMs: s.rttMs, deviceSkewMs: offsetMs - s.wall };
     return lastSync;
+  }
+
+  /**
+   * Refresh the offset once per song. A reply handled late (a busy main thread) shifts the estimate by
+   * up to half its round trip, so a slow one is ignored and retried (up to three samples; the clock is
+   * kept if all are slow), and a good one moves the clock at most `maxStepMs`. A sample that proves the
+   * clock is more than a second wrong jumps to it.
+   * @param {{maxStepMs?: number, pause?: () => Promise<unknown>}} [options] `maxStepMs: Infinity` when nothing plays.
+   * @returns {Promise<{rttMs: number, stepMs: number, appliedMs: number}>} The last sample: its round
+   *   trip, how far it wanted to move the clock, and how far the clock moved.
+   */
+  async function resync({ maxStepMs = RESYNC_MAX_STEP_MS, pause } = {}) {
+    if (offset === null) { const first = await sync(1); return { rttMs: first.rttMs, stepMs: 0, appliedMs: 0 }; }
+    let last, error;
+    for (let k = 0; k < RESYNC_SAMPLES; k++) {
+      if (k && pause) await pause();
+      let s;
+      try { s = await sample(); } catch (e) { error = e; continue; }
+      const stepMs = s.offsetMs - offset;
+      const jump = Math.abs(stepMs) - s.rttMs / 2 > JUMP_MS;
+      last = { rttMs: s.rttMs, stepMs, appliedMs: 0 };
+      if (!jump && s.rttMs > bestRttMs + Math.max(RTT_SLACK_MS, bestRttMs)) continue;
+      last.appliedMs = jump ? stepMs : Math.max(-maxStepMs, Math.min(maxStepMs, stepMs));
+      keep(s, offset + last.appliedMs);
+      return last;
+    }
+    if (!last) throw error;
+    return last;
   }
 
   return {
     sync,
-    /** One sample, once per song in the gap: catches drift and sleeping tabs. */
-    resync() { return sync(1); },
+    resync,
     /** Server time now, in epoch ms. Throws before the first sync. */
     serverNowMs() {
       if (offset === null) throw new Error("station clock not synced");

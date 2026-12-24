@@ -66,7 +66,7 @@ const clock = createStationClock({ fetchServerMs: api.serverTime }); // now/wall
 await clock.sync();       // tune-in: 5 samples, keeps the shortest round trip (Cristian's algorithm)
 clock.serverNowMs();      // server time, anchored to performance.now(): device clock changes don't move it
 clock.lastSync;           // {offsetMs, rttMs, deviceSkewMs}; error is at most rttMs / 2
-await clock.resync();     // one sample, once per song in the gap
+await clock.resync();     // once per song: slow replies ignored, steps limited
 
 const dayStart = stationDayStartMs(clock.serverNowMs());  // daily rollover, default 05:00 UTC
 nowPlaying(schedule, clock.serverNowMs(), dayStart);
